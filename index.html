@@ -31,6 +31,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Great+Vibes&family=Poppins:wght@300;400;500;600&display=swap" rel="stylesheet">
   <link rel="preload" as="image" href="images/setup-full.jpg">
+  <script>
+    // Photos come from the admin (urab.in/gk-signature/admin). The ones in this page show until they load, or if the admin is down.
+    window.URAB = /(^|\.)urab\.in$|^localhost$/.test(location.hostname) ? "" : "https://urab.in";
+    window.gkPhotos = fetch(URAB + "/api/gk/site").then(r => r.ok ? r.json() : null).catch(() => null);
+  </script>
 
   <script type="application/ld+json">
   {
@@ -1154,12 +1159,19 @@
     document.querySelectorAll(".reveal").forEach(el => io.observe(el));
 
     // Lightbox
-    const imgs = [...document.querySelectorAll("#gallery-grid img")];
+    const grid = document.getElementById("gallery-grid");
+    let imgs = [];
     const lb = document.getElementById("lightbox");
     const lbImg = lb.querySelector("img");
     let idx = 0;
     const show = i => { idx = (i + imgs.length) % imgs.length; lbImg.src = imgs[idx].src; lbImg.alt = imgs[idx].alt; };
-    imgs.forEach((img, i) => img.parentElement.addEventListener("click", () => { show(i); lb.classList.add("open"); }));
+    grid.addEventListener("click", e => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      imgs = [...grid.querySelectorAll("img")];
+      show(imgs.indexOf(b.querySelector("img")));
+      lb.classList.add("open");
+    });
     lb.querySelector(".lb-close").onclick = () => lb.classList.remove("open");
     lb.querySelector(".lb-prev").onclick = () => show(idx - 1);
     lb.querySelector(".lb-next").onclick = () => show(idx + 1);
@@ -1169,6 +1181,32 @@
       if (e.key === "Escape") lb.classList.remove("open");
       if (e.key === "ArrowLeft") show(idx - 1);
       if (e.key === "ArrowRight") show(idx + 1);
+    });
+
+    // Show the photos saved in the admin
+    gkPhotos.then(photos => {
+      if (!photos) return;
+      // this site's own photos stay relative; uploaded ones live on urab.in
+      photos.forEach(p => { p.image = p.image.startsWith("/gk-signature/") ? p.image.slice(14) : URAB + p.image; });
+      const of = section => photos.filter(p => p.section === section);
+      const alt = p => p.alt || "Decoration by GK Signature";
+      document.querySelectorAll(".slides div").forEach((el, i) => { const p = of("hero")[i]; if (p) el.style.backgroundImage = 'url("' + p.image + '")'; });
+      const swap = (selector, section) => document.querySelectorAll(selector).forEach((img, i) => {
+        const p = of(section)[i];
+        if (!p || img.getAttribute("src") === p.image) return;
+        img.removeAttribute("style");
+        img.src = p.image;
+        img.alt = alt(p);
+      });
+      swap(".service-img img", "service");
+      swap(".why-imgs img", "why");
+      const have = new Map([...grid.children].map(b => [b.querySelector("img").getAttribute("src"), b]));
+      grid.replaceChildren(...of("gallery").map(p => {
+        if (have.has(p.image)) return have.get(p.image);      // photos already on the page are kept, not reloaded
+        const b = document.createElement("button");
+        b.append(Object.assign(new Image(), { loading: "lazy", src: p.image, alt: alt(p) }));
+        return b;
+      }));
     });
 
 
